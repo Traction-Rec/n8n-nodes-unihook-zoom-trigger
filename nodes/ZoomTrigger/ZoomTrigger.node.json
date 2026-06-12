@@ -4,12 +4,10 @@
 	"codexVersion": "1.0",
 	"categories": ["Communication"],
 	"resources": {
-		"credentialDocumentation": [
-			{
-				"url": "https://developers.zoom.us/docs/api/webhooks/"
-			}
-		],
 		"primaryDocumentation": [
+			{
+				"url": "https://github.com/tractionrec/n8n-unihook"
+			},
 			{
 				"url": "https://developers.zoom.us/docs/api/webhooks/"
 			}

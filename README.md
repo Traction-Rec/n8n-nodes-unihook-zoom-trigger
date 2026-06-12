@@ -1,60 +1,83 @@
 # n8n-nodes-unihook-zoom-trigger
 
-An n8n community trigger node for Zoom webhook events, designed to work with [Unihook](https://github.com/tractionrec/n8n-unihook) so multiple n8n workflows can share a single Zoom Event Subscriptions URL.
+An n8n community trigger node for Zoom webhook events.
+
+**This node requires [Unihook](https://github.com/tractionrec/n8n-unihook).** It is not a standalone Zoom webhook receiver. Unihook handles Zoom URL validation, signature verification, and routing; this node only filters forwarded events and starts workflows.
 
 [n8n](https://n8n.io/) is a [fair-code licensed](https://docs.n8n.io/sustainable-use-license/) workflow automation platform.
 
+## Why Unihook?
+
+Zoom delivers Event Subscriptions to **one URL per app**. Unihook sits in front of n8n:
+
+```text
+Zoom → Unihook (validate + allowlist + route) → Zoom Trigger node(s) in n8n
+```
+
+Without Unihook you would need a single shared webhook URL for all workflows, or point Zoom directly at one n8n workflow — neither scales well for multiple automations.
+
 ## Installation
 
-Follow the [installation guide](https://docs.n8n.io/integrations/community-nodes/installation/) in the n8n community nodes documentation.
+Follow the [installation guide](https://docs.n8n.io/integrations/community/nodes/installation/) in the n8n community nodes documentation.
 
-## Unihook setup
+Install this package **and** deploy Unihook before configuring Zoom.
 
-Zoom only delivers events to **one** Event Subscriptions URL per app. Unihook receives all events at a single endpoint and forwards them to matching Zoom Trigger nodes in n8n.
+## Setup
 
-1. Deploy [Unihook](https://github.com/tractionrec/n8n-unihook) with:
-   - `ZOOM_WEBHOOK_SECRET` — your Zoom app Secret Token
-   - `ZOOM_ALLOWED_EVENTS` — comma-separated list of event types Unihook may forward (platform allowlist)
-2. In your Zoom Marketplace app → **Event Subscriptions**, set the notification URL to:
-   ```
-   https://<unihook-host>/zoom/events
-   ```
-3. In n8n, install this node and create workflows with Zoom Trigger nodes.
-4. Add a **Zoom Trigger API** credential with the same Secret Token as Unihook's `ZOOM_WEBHOOK_SECRET`.
+### 1. Deploy Unihook
 
-Do **not** point Zoom at the n8n production webhook URL shown on this node — that URL is internal; Unihook forwards to it.
+See the [Unihook repository](https://github.com/tractionrec/n8n-unihook) for deployment. Required environment variables:
 
-## Operations
+| Variable | Description |
+|----------|-------------|
+| `ZOOM_WEBHOOK_SECRET` | Secret Token from your Zoom app Event Subscriptions settings |
+| `ZOOM_ALLOWED_EVENTS` | Comma-separated allowlist of event types Unihook may forward |
 
-The trigger starts a workflow when a subscribed Zoom webhook event is received.
+Unihook performs Zoom URL validation (`endpoint.url_validation`) and `x-zm-signature` verification. **No credentials are configured on this node** — the secret lives only in Unihook.
 
-- Select specific event types, or choose **`* (All Allowlisted Events)`** to receive any event that Unihook forwards.
-- The `*` wildcard is bounded by Unihook's `ZOOM_ALLOWED_EVENTS` — it cannot bypass the platform allowlist.
+### 2. Configure Zoom
 
-## Credentials
+In your Zoom Marketplace app → **Event Subscriptions**, set the notification URL to:
 
-**Zoom Trigger API** requires:
+```text
+https://<unihook-host>/zoom/events
+```
 
-| Field | Description |
-|-------|-------------|
-| Webhook Secret Token | Secret Token from your Zoom app Event Subscriptions settings. Must match Unihook's `ZOOM_WEBHOOK_SECRET`. |
+Do **not** point Zoom at the production webhook URL shown on the Zoom Trigger node in n8n. That URL is an internal delivery endpoint; Unihook forwards to it.
 
-This credential is used for webhook signature verification at the node. It does **not** authorize Zoom API actions.
+### 3. Create n8n workflows
 
-## Authorization
+1. Add a **Zoom Trigger** node to a workflow.
+2. Select the event types you want (or `* (All Allowlisted Events)`).
+3. Activate the workflow. Unihook routes matching events to this node's webhook URL.
 
-Webhook delivery and API authorization are separate:
+## Event filtering
 
-| Layer | Controls |
-|-------|----------|
+| Layer | What it controls |
+|-------|------------------|
 | Zoom app Event Subscriptions | Which events Zoom sends |
-| Unihook `ZOOM_ALLOWED_EVENTS` | Which events Unihook forwards (ingress gate) |
-| This node's event filter | Which forwarded events start this workflow |
-| n8n Zoom OAuth on action nodes | What API operations the workflow can perform |
+| Unihook `ZOOM_ALLOWED_EVENTS` | Which events Unihook forwards (platform allowlist) |
+| This node's event filter | Which forwarded events start **this** workflow |
 
-Per-user OAuth on this trigger does **not** filter which webhook payloads arrive. Use n8n's built-in Zoom OAuth credential on downstream nodes when your workflow calls Zoom APIs.
+The `*` wildcard receives any event Unihook forwards. It cannot bypass Unihook's allowlist.
+
+## Output
+
+Each execution receives one item:
+
+```json
+{
+  "body": { "event": "meeting.started", "payload": { ... } },
+  "headers": { ... },
+  "query": { ... }
+}
+```
+
+## API authorization
+
+This trigger does **not** call the Zoom API and does not use OAuth. For downstream actions (create meeting, list users, etc.), use n8n's built-in Zoom OAuth credential on action nodes in the same workflow.
 
 ## Resources
 
-* [Unihook](https://github.com/tractionrec/n8n-unihook)
+* [Unihook](https://github.com/tractionrec/n8n-unihook) — required dependency
 * [Zoom webhooks documentation](https://developers.zoom.us/docs/api/webhooks/)

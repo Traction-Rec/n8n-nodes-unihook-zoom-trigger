@@ -1,11 +1,6 @@
-import { createHmac } from 'crypto';
-
 import type {
-	ICredentialTestFunctions,
-	ICredentialsDecrypted,
 	IDataObject,
 	IHookFunctions,
-	INodeCredentialTestResult,
 	INodeType,
 	INodeTypeDescription,
 	IWebhookFunctions,
@@ -14,7 +9,6 @@ import type {
 import { NodeConnectionTypes, NodeOperationError } from 'n8n-workflow';
 
 import { zoomWebhookEventOptions } from './zoomWebhookEvents';
-import { verifyZoomWebhookSignature } from './zoomWebhookSignature';
 
 export class ZoomTrigger implements INodeType {
 	description: INodeTypeDescription = {
@@ -24,20 +18,14 @@ export class ZoomTrigger implements INodeType {
 		group: ['trigger'],
 		version: 1,
 		subtitle: '={{$parameter["event"].join(", ")}}',
-		description: 'Starts the workflow when Zoom webhook events occur',
+		description:
+			'Starts the workflow when Zoom webhook events are forwarded from Unihook. Requires Unihook for Zoom URL validation and signature verification.',
 		defaults: {
 			name: 'Zoom Trigger',
 		},
 		usableAsTool: {},
 		inputs: [],
 		outputs: [NodeConnectionTypes.Main],
-		credentials: [
-			{
-				name: 'zoomTriggerApi',
-				required: true,
-				testedBy: 'zoomTriggerApiAuth',
-			},
-		],
 		webhooks: [
 			{
 				name: 'default',
@@ -49,7 +37,7 @@ export class ZoomTrigger implements INodeType {
 		properties: [
 			{
 				displayName:
-					'Configure your Zoom app Event Subscriptions with your Unihook URL (https://<unihook-host>/zoom/events), not this node\'s production webhook URL. Unihook forwards matching events here. Use the same Secret Token in credentials as Unihook\'s ZOOM_WEBHOOK_SECRET. The * wildcard receives all allowlisted events only. Use Zoom OAuth on downstream nodes for API actions.',
+					'This node requires Unihook. Point your Zoom app Event Subscriptions URL at https://<unihook-host>/zoom/events — not this node\'s production webhook URL. Unihook validates Zoom requests and forwards matching events here. Configure ZOOM_WEBHOOK_SECRET and ZOOM_ALLOWED_EVENTS on Unihook. Use the * wildcard to receive all allowlisted events. Use Zoom OAuth on downstream nodes for API actions.',
 				name: 'notice',
 				type: 'notice',
 				default: '',
@@ -80,30 +68,6 @@ export class ZoomTrigger implements INodeType {
 		},
 	};
 
-	methods = {
-		credentialTest: {
-			async zoomTriggerApiAuth(
-				this: ICredentialTestFunctions,
-				credential: ICredentialsDecrypted,
-			): Promise<INodeCredentialTestResult> {
-				const token = credential.data?.webhookSecretToken as string | undefined;
-
-				if (!token) {
-					return {
-						status: 'Error',
-						message: 'Webhook secret token is required',
-					};
-				}
-
-				return {
-					status: 'OK',
-					message:
-						'Credentials look valid. Validate the webhook URL in your Zoom app to complete setup.',
-				};
-			},
-		},
-	};
-
 	async webhook(this: IWebhookFunctions): Promise<IWebhookResponseData> {
 		const body = this.getBodyData() as IDataObject;
 		const event = body.event as string | undefined;
@@ -111,37 +75,6 @@ export class ZoomTrigger implements INodeType {
 
 		if (!event) {
 			throw new NodeOperationError(node, 'Missing event field in Zoom webhook payload');
-		}
-
-		const credentials = await this.getCredentials('zoomTriggerApi');
-		const secret = credentials.webhookSecretToken as string;
-
-		if (!secret) {
-			throw new NodeOperationError(node, 'Webhook secret token is required');
-		}
-
-		verifyZoomWebhookSignature(this, body, secret);
-
-		if (event === 'endpoint.url_validation') {
-			const plainToken = (body.payload as IDataObject | undefined)?.plainToken as
-				| string
-				| undefined;
-
-			if (!plainToken) {
-				throw new NodeOperationError(
-					node,
-					'Missing plainToken in Zoom URL validation payload',
-				);
-			}
-
-			const encryptedToken = createHmac('sha256', secret).update(plainToken).digest('hex');
-
-			return {
-				webhookResponse: {
-					plainToken,
-					encryptedToken,
-				},
-			};
 		}
 
 		const configuredEvents = this.getNodeParameter('event', []) as string[];
