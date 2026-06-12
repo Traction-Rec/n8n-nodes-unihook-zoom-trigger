@@ -1,0 +1,18 @@
+{
+	"node": "n8n-nodes-unihook-zoom-trigger.zoomTrigger",
+	"nodeVersion": "1.0",
+	"codexVersion": "1.0",
+	"categories": ["Communication"],
+	"resources": {
+		"credentialDocumentation": [
+			{
+				"url": "https://developers.zoom.us/docs/api/webhooks/"
+			}
+		],
+		"primaryDocumentation": [
+			{
+				"url": "https://developers.zoom.us/docs/api/webhooks/"
+			}
+		]
+	}
+}
